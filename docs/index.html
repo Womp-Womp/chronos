@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>chronos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root { --bg:#0b0f14; --panel:#131a22; --ink:#e6edf3; --dim:#8aa0b4; --accent:#78c8ff; --good:#5ad18a; --warn:#ffd479; --bad:#ff8a8a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,Segoe UI,Roboto,system-ui,sans-serif; }
+  .wrap { max-width:560px; margin:0 auto; padding:14px 14px 40px; }
+  h1 { font-size:20px; margin:6px 0 2px; letter-spacing:.5px; }
+  .sub { color:var(--dim); font-size:13px; margin:0 0 12px; }
+  .tabs { display:flex; gap:6px; margin-bottom:14px; }
+  .tabs button { flex:1; padding:11px 4px; font-size:14px; border:1px solid #23303c;
+    background:var(--panel); color:var(--dim); border-radius:10px; }
+  .tabs button.on { color:var(--bg); background:var(--accent); border-color:var(--accent); font-weight:600; }
+  .panel { background:var(--panel); border:1px solid #1e2a35; border-radius:14px; padding:16px; margin-bottom:14px; }
+  .panel h2 { font-size:15px; margin:0 0 10px; color:var(--accent); }
+  .hint { color:var(--dim); font-size:13px; line-height:1.5; }
+  .num { font-variant-numeric:tabular-nums; font-family:ui-monospace,Consolas,monospace; }
+  .big { font-size:34px; font-weight:700; }
+  .row { display:flex; justify-content:space-between; align-items:baseline; padding:6px 0; border-bottom:1px solid #1b2530; }
+  .row:last-child { border-bottom:0; }
+  .row .k { color:var(--dim); font-size:13px; }
+  .btn { display:block; width:100%; border:0; border-radius:14px; padding:22px;
+    font-size:22px; font-weight:700; color:var(--bg); background:var(--accent); margin:12px 0 8px; }
+  .btn:active { filter:brightness(.85); transform:translateY(1px); }
+  .btn.tap { padding:34px; font-size:26px; }
+  .btn.stop { background:var(--bad); }
+  .btn.ghost { background:transparent; color:var(--dim); border:1px solid #2a3946; font-size:15px; padding:12px; font-weight:500; }
+  .verdict { text-align:center; font-size:15px; margin-top:6px; min-height:20px; }
+  .good{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+  input { background:#0d141b; border:1px solid #2a3946; color:var(--ink); border-radius:10px;
+    padding:10px; font-size:16px; width:110px; font-family:ui-monospace,monospace; }
+  label { font-size:14px; color:var(--dim); }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; margin-top:10px; }
+  th,td { text-align:right; padding:4px 6px; border-bottom:1px solid #1b2530; }
+  th { color:var(--dim); font-weight:500; }
+  #flash { height:8px; border-radius:4px; background:#1b2530; margin:10px 0; transition:background .05s; }
+  #flash.hit { background:var(--accent); }
+  footer { color:var(--dim); font-size:11.5px; line-height:1.6; margin-top:18px; word-break:break-word; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>chronos</h1>
+  <p class="sub">a clock can't measure time — only its drift against another clock. so here are yours, side by side.</p>
+
+  <div class="tabs">
+    <button data-tab="check" class="on">Check</button>
+    <button data-tab="tap">Tap</button>
+    <button data-tab="metro">Metronome</button>
+    <button data-tab="mark">Mark</button>
+  </div>
+
+  <!-- CHECK -->
+  <section id="check" class="panel">
+    <h2>Clock cross-check</h2>
+    <p class="hint">The phone's monotonic clock vs its wall clock, running live. If they stay locked, the phone's timekeeping is self-consistent.</p>
+    <div class="row"><span class="k">monotonic (performance.now)</span><span class="num" id="c_mono">0.000 s</span></div>
+    <div class="row"><span class="k">wall clock (Date.now)</span><span class="num" id="c_wall">0.000 s</span></div>
+    <div class="row"><span class="k">wall − mono</span><span class="num" id="c_diff">0.00 ms</span></div>
+    <button class="btn ghost" id="c_reset">restart</button>
+  </section>
+
+  <!-- TAP -->
+  <section id="tap" class="panel" hidden>
+    <h2>Mississippi tap test</h2>
+    <p class="hint">Count seconds in your head. Hit the button on each one. It measures how long your "second" really is.</p>
+    <button class="btn tap" id="t_btn">TAP</button>
+    <div class="row"><span class="k">your last second</span><span class="num big" id="t_last">—</span></div>
+    <div class="row"><span class="k">running mean</span><span class="num" id="t_mean">—</span></div>
+    <div class="row"><span class="k">taps</span><span class="num" id="t_n">0</span></div>
+    <div class="verdict" id="t_verdict"></div>
+    <button class="btn ghost" id="t_reset">reset</button>
+  </section>
+
+  <!-- METRONOME -->
+  <section id="metro" class="panel" hidden>
+    <h2>Reference metronome</h2>
+    <p class="hint">A drift-free tick every real second (beep + buzz + flash). Count along; if you slip, that gap is your clock error.</p>
+    <div id="flash"></div>
+    <div class="row"><span class="k">ticks</span><span class="num big" id="m_count">0</span></div>
+    <button class="btn" id="m_btn">Start</button>
+  </section>
+
+  <!-- MARK -->
+  <section id="mark" class="panel" hidden>
+    <h2>Mark / log an external event</h2>
+    <p class="hint">Time anything outside the phone — a pendulum swing, microwave start→beep, sunrise. Set what you expect, tap MARK on each event, export the CSV.</p>
+    <div style="display:flex;gap:10px;align-items:center;margin:6px 0 2px">
+      <label>expected interval (s):</label><input id="k_exp" type="number" step="0.001" value="300">
+    </div>
+    <button class="btn" id="k_btn">MARK</button>
+    <div class="row"><span class="k">last interval</span><span class="num" id="k_last">—</span></div>
+    <div class="row"><span class="k">ran at (× expected)</span><span class="num big" id="k_ratio">—</span></div>
+    <div class="row"><span class="k">cumulative drift</span><span class="num" id="k_drift">0.000 s</span></div>
+    <div class="verdict" id="k_verdict"></div>
+    <table id="k_table"><thead><tr><th>#</th><th>t (s)</th><th>interval</th><th>error</th></tr></thead><tbody></tbody></table>
+    <button class="btn ghost" id="k_csv">download CSV</button>
+    <button class="btn ghost" id="k_reset">reset</button>
+  </section>
+
+  <footer id="foot"></footer>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+/* ---------- tabs ---------- */
+const sections = ["check","tap","metro","mark"];
+document.querySelectorAll(".tabs button").forEach(b => {
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.remove("on"));
+    b.classList.add("on");
+    sections.forEach(s => $(s).hidden = (s !== b.dataset.tab));
+  });
+});
+
+/* ---------- wake lock (best-effort) ---------- */
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && "wakeLock" in navigator) { wakeLock = await navigator.wakeLock.request("screen"); }
+    else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => {
+  if (wakeLock === null && document.visibilityState === "visible" && (metro.running)) keepAwake(true);
+});
+
+/* ---------- CHECK ---------- */
+let chk = { mono0: performance.now(), wall0: Date.now() };
+function chkLoop() {
+  const mono = (performance.now() - chk.mono0) / 1000;
+  const wall = (Date.now() - chk.wall0) / 1000;
+  $("c_mono").textContent = mono.toFixed(3) + " s";
+  $("c_wall").textContent = wall.toFixed(3) + " s";
+  $("c_diff").textContent = ((wall - mono) * 1000).toFixed(2) + " ms";
+  requestAnimationFrame(chkLoop);
+}
+$("c_reset").addEventListener("click", () => { chk.mono0 = performance.now(); chk.wall0 = Date.now(); });
+requestAnimationFrame(chkLoop);
+
+/* ---------- TAP ---------- */
+let tap = { last: null, intervals: [] };
+function tapVerdict(mean) {
+  const v = $("t_verdict");
+  if (mean < 0.9) { v.className = "verdict warn"; v.textContent = "counting " + (1/mean).toFixed(2) + "× FAST"; }
+  else if (mean > 1.1) { v.className = "verdict warn"; v.textContent = "counting " + mean.toFixed(2) + "× SLOW"; }
+  else { v.className = "verdict good"; v.textContent = "≈ on the second"; }
+}
+$("t_btn").addEventListener("pointerdown", () => {
+  const now = performance.now();
+  if (tap.last !== null) {
+    const dt = (now - tap.last) / 1000;
+    tap.intervals.push(dt);
+    const mean = tap.intervals.reduce((a,b)=>a+b,0) / tap.intervals.length;
+    $("t_last").textContent = dt.toFixed(3) + " s";
+    $("t_mean").textContent = mean.toFixed(3) + " s";
+    tapVerdict(mean);
+  }
+  tap.last = now;
+  $("t_n").textContent = (+$("t_n").textContent + 1);
+  if (navigator.vibrate) navigator.vibrate(15);
+});
+$("t_reset").addEventListener("click", () => {
+  tap = { last: null, intervals: [] };
+  $("t_last").textContent = "—"; $("t_mean").textContent = "—"; $("t_n").textContent = "0";
+  $("t_verdict").textContent = "";
+});
+
+/* ---------- METRONOME ---------- */
+let metro = { running:false, count:0, start:0, timer:null, audio:null };
+function beep() {
+  try {
+    if (!metro.audio) metro.audio = new (window.AudioContext || window.webkitAudioContext)();
+    const o = metro.audio.createOscillator(), g = metro.audio.createGain();
+    o.frequency.value = 880; g.gain.value = 0.18;
+    o.connect(g); g.connect(metro.audio.destination);
+    o.start(); o.stop(metro.audio.currentTime + 0.05);
+  } catch (e) {}
+}
+function metroSchedule() {
+  const target = metro.start + (metro.count + 1) * 1000;
+  const delay = Math.max(0, target - performance.now());
+  metro.timer = setTimeout(() => {
+    if (!metro.running) return;
+    metro.count++;
+    beep(); if (navigator.vibrate) navigator.vibrate(40);
+    const f = $("flash"); f.classList.add("hit"); setTimeout(()=>f.classList.remove("hit"), 90);
+    $("m_count").textContent = metro.count;
+    metroSchedule();
+  }, delay);
+}
+$("m_btn").addEventListener("click", () => {
+  if (!metro.running) {
+    metro.running = true; metro.count = 0; metro.start = performance.now();
+    $("m_count").textContent = "0";
+    try { if (!metro.audio) metro.audio = new (window.AudioContext||window.webkitAudioContext)(); metro.audio.resume(); } catch(e){}
+    keepAwake(true); metroSchedule();
+    $("m_btn").textContent = "Stop"; $("m_btn").classList.add("stop");
+  } else {
+    metro.running = false; clearTimeout(metro.timer); keepAwake(false);
+    $("m_btn").textContent = "Start"; $("m_btn").classList.remove("stop");
+  }
+});
+
+/* ---------- MARK ---------- */
+let mk = { last:null, start:null, n:0, drift:0, rows:[] };
+$("k_btn").addEventListener("pointerdown", () => {
+  const now = performance.now();
+  const exp = parseFloat($("k_exp").value) || 0;
+  if (mk.start === null) mk.start = now;
+  mk.n++;
+  const t = (now - mk.start) / 1000;
+  let interval = 0, err = 0;
+  if (mk.last !== null) {
+    interval = (now - mk.last) / 1000;
+    err = exp ? interval - exp : 0;
+    mk.drift += err;
+    $("k_last").textContent = interval.toFixed(3) + " s";
+    if (exp) {
+      $("k_ratio").textContent = (interval / exp).toFixed(4) + "×";
+      const v = $("k_verdict");
+      const r = interval / exp;
+      if (Math.abs(r - 1) < 0.01) { v.className="verdict good"; v.textContent="agrees to <1%"; }
+      else { v.className="verdict warn"; v.textContent = (r<1?"ran fast ":"ran slow ") + ((r-1)*100).toFixed(1) + "%"; }
+    }
+    $("k_drift").textContent = (mk.drift>=0?"+":"") + mk.drift.toFixed(3) + " s";
+  }
+  mk.rows.push({ n:mk.n, t, interval, exp, err });
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${mk.n}</td><td class="num">${t.toFixed(2)}</td><td class="num">${mk.last===null?"—":interval.toFixed(3)}</td><td class="num">${mk.last===null?"—":(err>=0?"+":"")+err.toFixed(3)}</td>`;
+  $("k_table").querySelector("tbody").appendChild(tr);
+  mk.last = now;
+  if (navigator.vibrate) navigator.vibrate(20);
+});
+$("k_csv").addEventListener("click", () => {
+  let csv = "mark,t_since_start_s,interval_s,expected_s,error_s\n";
+  for (const r of mk.rows) csv += `${r.n},${r.t.toFixed(4)},${r.interval.toFixed(4)},${r.exp},${r.err.toFixed(4)}\n`;
+  const blob = new Blob([csv], { type:"text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "chronos-mark.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+});
+$("k_reset").addEventListener("click", () => {
+  mk = { last:null, start:null, n:0, drift:0, rows:[] };
+  $("k_last").textContent="—"; $("k_ratio").textContent="—"; $("k_drift").textContent="0.000 s"; $("k_verdict").textContent="";
+  $("k_table").querySelector("tbody").innerHTML="";
+});
+
+/* ---------- footer: device + timer precision ---------- */
+function timerResolution() {
+  let min = Infinity, last = performance.now();
+  for (let i = 0; i < 200000; i++) { const t = performance.now(); const d = t - last; if (d > 0 && d < min) min = d; last = t; }
+  return min === Infinity ? NaN : min;
+}
+$("foot").innerHTML =
+  "timer resolution: <b>" + timerResolution().toFixed(4) + " ms</b> &nbsp;•&nbsp; " +
+  "wake-lock: " + ("wakeLock" in navigator ? "yes" : "no (keep screen on)") + "<br>" +
+  navigator.userAgent;
+
+/* ---------- offline service worker ---------- */
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>

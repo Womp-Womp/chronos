@@ -23,9 +23,25 @@ cargo build --release
 
 ## Run it on an Android phone (Moto G6 = aarch64)
 
-You need [Termux](https://f-droid.org/packages/com.termux/) to run a terminal
-binary on the phone. Install it **from F-Droid**, not the Play Store (that build
-is abandoned).
+### Easiest: the web app — no install, no Termux ⭐
+
+Android won't let you tap a loose binary and run it (shared storage is mounted
+`noexec`, and every app is sandboxed). So the least-friction way onto any phone —
+even an old one — is the browser build in [`docs/`](docs/index.html):
+
+- Live URL (once Pages is on): **https://womp-womp.github.io/chronos/**
+- Measures the same clocks native chronos does on ARM: `performance.now()`
+  (monotonic) vs `Date.now()` (wall). Big touch buttons for Tap / Metronome / Mark,
+  CSV export, works offline after first load.
+- Open it in the phone's browser → menu → **Add to Home Screen** for an app icon.
+
+Turn on hosting once: repo **Settings → Pages → Source: Deploy from a branch →
+`main` / `docs`**. Wait ~1 min, then open the URL on the phone.
+
+### Power-user: the native binary in Termux
+
+Install [Termux](https://f-droid.org/packages/com.termux/) **from F-Droid** (the
+Play Store build is abandoned).
 
 ### Fastest: compile right on the phone (no CI needed)
 
