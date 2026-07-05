@@ -1,0 +1,42 @@
+name: build
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:   # lets you trigger a build by hand from the Actions tab
+
+jobs:
+  # Native Windows/Linux build — proves it still compiles everywhere.
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - run: cargo test --release
+
+  # Cross-compile a STATIC aarch64 binary for the phone (Moto G6 etc.).
+  # musl + fully static => no libc to install on the device; it just runs
+  # in Termux or `adb shell`.
+  phone-aarch64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cross
+        run: cargo install cross --locked
+
+      - name: Build static aarch64 binary
+        run: cross build --release --target aarch64-unknown-linux-musl
+
+      - name: Inspect the binary
+        run: |
+          file target/aarch64-unknown-linux-musl/release/chronos || true
+          ls -la target/aarch64-unknown-linux-musl/release/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos-phone-aarch64
+          path: target/aarch64-unknown-linux-musl/release/chronos
